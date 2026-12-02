@@ -183,9 +183,14 @@ div.media {
 }
 .media-container__viewport img,
 .media-container__viewport video {
-  object-fit: cover;
   width: 100%;
   max-height: 100%;
+}
+.media-container__viewport img {
+  object-fit: cover;
+}
+.media-container__viewport video {
+  object-fit: contain;
 }
 
 .media__name,

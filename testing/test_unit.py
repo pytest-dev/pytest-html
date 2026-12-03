@@ -28,14 +28,16 @@ def file_content():
 
 
 def test_duration_format_deprecation_warning(pytester):
-    pytester.makeconftest("""
+    pytester.makeconftest(
+        """
         import pytest
         @pytest.hookimpl(hookwrapper=True)
         def pytest_runtest_makereport(item, call):
             outcome = yield
             report = outcome.get_result()
             setattr(report, "duration_formatter", "%H:%M:%S.%f")
-    """)
+    """
+    )
     pytester.makepyfile("def test_pass(): pass")
     result = run(pytester)
     result.assert_outcomes(passed=1)
@@ -47,7 +49,8 @@ def test_duration_format_deprecation_warning(pytester):
 
 
 def test_html_results_summary_hook(pytester):
-    pytester.makeconftest("""
+    pytester.makeconftest(
+        """
         import pytest
 
         def pytest_html_results_summary(prefix, summary, postfix, session):
@@ -55,7 +58,8 @@ def test_html_results_summary_hook(pytester):
             print(summary)
             print(postfix)
             print(session)
-    """)
+    """
+    )
 
     pytester.makepyfile("def test_pass(): pass")
     result = run(pytester)
@@ -63,7 +67,8 @@ def test_html_results_summary_hook(pytester):
 
 
 def test_chdir(pytester):
-    pytester.makepyfile("""
+    pytester.makepyfile(
+        """
         import pytest
 
         @pytest.fixture
@@ -72,7 +77,8 @@ def test_chdir(pytester):
 
         def test_function(changing_dir):
             pass
-    """)
+    """
+    )
     report_path = Path("reports") / "report.html"
     page = pytester.runpytest("--html", str(report_path))
     assert page.ret == 0
@@ -85,7 +91,8 @@ def test_chdir(pytester):
 @pytest.mark.parametrize("terminal", [True, False])
 def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal):
     pytester.makeini("[pytest]\ngenerate_report_on_test = True")
-    test_file = pytester.makepyfile("""
+    test_file = pytester.makepyfile(
+        """
         import pytest
         from pytest_html import extras as html_extras
 
@@ -114,7 +121,8 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
 
         def test_plain():
             pass
-        """)
+        """
+    )
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     flags = [
         "-p",

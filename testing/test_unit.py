@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from assertpy import assert_that
+from bs4 import BeautifulSoup
 
 pytest_plugins = ("pytester",)
 
@@ -82,6 +83,15 @@ def test_chdir(pytester):
     assert (
         f"Generated html report: {(pytester.path / report_path).as_uri()}"
     ) in page.outlines[-2]
+
+
+def test_extra_link_opens_in_new_tab_without_opener():
+    from pytest_html.basereport import _process_links
+
+    links = [{"content": "https://example.com", "format_type": "url", "name": "URL"}]
+    link = BeautifulSoup(_process_links(links), "html.parser").select_one("a")
+    assert_that(link["target"]).is_equal_to("_blank")
+    assert_that(link["rel"]).is_equal_to(["noopener", "noreferrer"])
 
 
 @pytest.fixture

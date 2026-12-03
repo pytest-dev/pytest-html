@@ -226,7 +226,7 @@ class BaseReport:
 
         test_key = (report.nodeid, getattr(report, "worker_id", None))
         if isinstance(report, getattr(pytest, "SubtestReport", ())):
-            if not report.passed:
+            if not report.passed or report.sections or getattr(report, "extras", None):
                 self._subtests[test_key].append(report)
             return
 

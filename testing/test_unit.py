@@ -1,3 +1,4 @@
+import base64
 import importlib.resources
 import json
 import sys
@@ -86,10 +87,13 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
     pytester.makeini("[pytest]\ngenerate_report_on_test = True")
     test_file = pytester.makepyfile("""
         import pytest
+        from pytest_html import extras as html_extras
 
-        def test_mixed(subtests):
+        def test_mixed(subtests, extras):
             with subtests.test("passing"):
-                pass
+                print("successful subtest output")
+                extras.append(html_extras.text("attachment from successful subtest"))
+            extras.clear()
             with subtests.test("first", sample=1):
                 assert False, "first failed assertion"
             with subtests.test("second", sample=2):
@@ -117,6 +121,8 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
         "pytest_html.plugin",
         "-p",
         "pytest_metadata.plugin",
+        "-p",
+        "pytest_html.fixtures",
         "--self-contained-html",
     ]
     if not terminal:
@@ -132,6 +138,12 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
     assert "AssertionError: first failed assertion" in mixed["log"]
     assert "[second] (sample=2)" in mixed["log"]
     assert "AssertionError: second failed assertion" in mixed["log"]
+    assert "Captured stdout call" in mixed["log"]
+    assert "successful subtest output" in mixed["log"]
+    (attachment,) = mixed["extras"]
+    assert base64.b64decode(attachment["content"].split(",", 1)[1]) == (
+        b"attachment from successful subtest"
+    )
     (skipped,) = tests[f"{test_file.name}::test_skipped_subtest"]
     assert skipped["result"] == "Passed"
     assert "skip the subtest" in skipped["log"]

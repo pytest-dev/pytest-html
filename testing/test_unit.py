@@ -1,9 +1,11 @@
 import importlib.resources
+import json
 import sys
 from pathlib import Path
 
 import pytest
 from assertpy import assert_that
+from bs4 import BeautifulSoup
 
 pytest_plugins = ("pytester",)
 
@@ -25,16 +27,14 @@ def file_content():
 
 
 def test_duration_format_deprecation_warning(pytester):
-    pytester.makeconftest(
-        """
+    pytester.makeconftest("""
         import pytest
         @pytest.hookimpl(hookwrapper=True)
         def pytest_runtest_makereport(item, call):
             outcome = yield
             report = outcome.get_result()
             setattr(report, "duration_formatter", "%H:%M:%S.%f")
-    """
-    )
+    """)
     pytester.makepyfile("def test_pass(): pass")
     result = run(pytester)
     result.assert_outcomes(passed=1)
@@ -46,8 +46,7 @@ def test_duration_format_deprecation_warning(pytester):
 
 
 def test_html_results_summary_hook(pytester):
-    pytester.makeconftest(
-        """
+    pytester.makeconftest("""
         import pytest
 
         def pytest_html_results_summary(prefix, summary, postfix, session):
@@ -55,8 +54,7 @@ def test_html_results_summary_hook(pytester):
             print(summary)
             print(postfix)
             print(session)
-    """
-    )
+    """)
 
     pytester.makepyfile("def test_pass(): pass")
     result = run(pytester)
@@ -64,8 +62,7 @@ def test_html_results_summary_hook(pytester):
 
 
 def test_chdir(pytester):
-    pytester.makepyfile(
-        """
+    pytester.makepyfile("""
         import pytest
 
         @pytest.fixture
@@ -74,14 +71,77 @@ def test_chdir(pytester):
 
         def test_function(changing_dir):
             pass
-    """
-    )
+    """)
     report_path = Path("reports") / "report.html"
     page = pytester.runpytest("--html", str(report_path))
     assert page.ret == 0
     assert (
         f"Generated html report: {(pytester.path / report_path).as_uri()}"
     ) in page.outlines[-2]
+
+
+@pytest.mark.skipif(not hasattr(pytest, "SubtestReport"), reason="Requires pytest 9")
+@pytest.mark.parametrize("terminal", [True, False])
+def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal):
+    pytester.makeini("[pytest]\ngenerate_report_on_test = True")
+    test_file = pytester.makepyfile("""
+        import pytest
+
+        def test_mixed(subtests):
+            with subtests.test("passing"):
+                pass
+            with subtests.test("first", sample=1):
+                assert False, "first failed assertion"
+            with subtests.test("second", sample=2):
+                assert False, "second failed assertion"
+
+        def test_skipped_subtest(subtests):
+            with subtests.test("skipping"):
+                pytest.skip("skip the subtest")
+
+        @pytest.fixture
+        def check_during_teardown(subtests):
+            yield
+            with subtests.test("during teardown"):
+                assert False, "teardown failed assertion"
+
+        def test_teardown_subtest(check_during_teardown):
+            pass
+
+        def test_plain():
+            pass
+        """)
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    flags = [
+        "-p",
+        "pytest_html.plugin",
+        "-p",
+        "pytest_metadata.plugin",
+        "--self-contained-html",
+    ]
+    if not terminal:
+        flags += ["-p", "no:terminal"]
+    result = run(pytester, cmd_flags=flags)
+
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    page = BeautifulSoup((pytester.path / "report.html").read_text(), "html.parser")
+    tests = json.loads(page.select_one("#data-container")["data-jsonblob"])["tests"]
+    (mixed,) = tests[f"{test_file.name}::test_mixed"]
+    assert mixed["result"] == "Failed"
+    assert "[first] (sample=1)" in mixed["log"]
+    assert "AssertionError: first failed assertion" in mixed["log"]
+    assert "[second] (sample=2)" in mixed["log"]
+    assert "AssertionError: second failed assertion" in mixed["log"]
+    (skipped,) = tests[f"{test_file.name}::test_skipped_subtest"]
+    assert skipped["result"] == "Passed"
+    assert "skip the subtest" in skipped["log"]
+    call, teardown = tests[f"{test_file.name}::test_teardown_subtest"]
+    assert call["result"] == "Passed"
+    assert teardown["result"] == "Error"
+    assert teardown["testId"].endswith("::teardown")
+    assert "AssertionError: teardown failed assertion" in teardown["log"]
+    (plain,) = tests[f"{test_file.name}::test_plain"]
+    assert plain["result"] == "Passed"
 
 
 @pytest.fixture

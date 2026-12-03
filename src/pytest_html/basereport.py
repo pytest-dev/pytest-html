@@ -9,6 +9,7 @@ import re
 import time
 import warnings
 from collections import defaultdict
+from copy import copy
 from html import escape
 from pathlib import Path
 
@@ -32,6 +33,7 @@ class BaseReport:
         )
 
         self._reports = defaultdict(dict)
+        self._subtests = defaultdict(list)
         self._report = report_data
         self._report.title = self._report_path.name
         self._suite_start_time = time.time()
@@ -105,9 +107,15 @@ class BaseReport:
     def _media_content(self, *args, **kwargs):
         pass
 
-    def _process_extras(self, report, test_id):
+    def _process_extras(self, report, test_id, subtests):
         test_index = hasattr(report, "rerun") and report.rerun + 1 or 0
-        report_extras = getattr(report, "extras", [])
+        report_extras = list(getattr(report, "extras", []))
+        for subtest in subtests:
+            report_extras.extend(
+                extra
+                for extra in getattr(subtest, "extras", [])
+                if extra not in report_extras
+            )
         for extra_index, extra in enumerate(report_extras):
             content = extra["content"]
             asset_name = self._asset_filename(
@@ -216,50 +224,65 @@ class BaseReport:
                 DeprecationWarning,
             )
 
+        test_key = (report.nodeid, getattr(report, "worker_id", None))
+        if isinstance(report, getattr(pytest, "SubtestReport", ())):
+            if not report.passed:
+                self._subtests[test_key].append(report)
+            return
+
+        subtests = ()
+        if report.when != "setup" or not report.passed:
+            subtests = self._subtests.pop(test_key, ())
+            # Pytest may only change the parent outcome in the terminal reporter.
+            if report.outcome in ("passed", "skipped") and any(
+                subtest.failed for subtest in subtests
+            ):
+                report = copy(report)
+                report.outcome = "failed"
+                vars(report).pop("wasxfail", None)
+
         # "reruns" makes this code a mess.
         # We store each combination of when and outcome
         # exactly once, unless that outcome is a "rerun"
         # then we store all of them.
         key = (report.when, report.outcome)
+        report_group = self._reports[test_key]
         if report.outcome == "rerun":
-            if key not in self._reports[report.nodeid]:
-                self._reports[report.nodeid][key] = list()
-            self._reports[report.nodeid][key].append(report)
+            report_group.setdefault(key, []).append((report, subtests))
         else:
-            self._reports[report.nodeid][key] = [report]
+            report_group[key] = [(report, subtests)]
 
         finished = report.when == "teardown" and report.outcome != "rerun"
         if not finished:
             return
+        del self._reports[test_key]
 
         # Calculate total duration for a single test.
         # This is needed to add the "teardown" duration
         # to tests total duration.
         test_duration = 0
-        for key, reports in self._reports[report.nodeid].items():
-            _, outcome = key
+        for (_, outcome), reports in report_group.items():
             if outcome != "rerun":
-                test_duration += reports[0].duration
+                first, _ = reports[0]
+                test_duration += first.duration
 
         processed_extras = []
-        for key, reports in self._reports[report.nodeid].items():
-            when, _ = key
-            for each in reports:
+        for (when, _), reports in report_group.items():
+            for each, subtests in reports:
                 test_id = report.nodeid
                 if when != "call":
                     test_id += f"::{when}"
-                processed_extras += self._process_extras(each, test_id)
+                processed_extras += self._process_extras(each, test_id, subtests)
 
-        for key, reports in self._reports[report.nodeid].items():
-            when, _ = key
-            for each in reports:
+        for (when, _), reports in report_group.items():
+            for each, subtests in reports:
                 dur = test_duration if when == "call" else each.duration
-                self._process_report(each, dur, processed_extras)
+                self._process_report(each, dur, processed_extras, subtests)
 
         if self._config.getini("generate_report_on_test"):
             self._generate_report()
 
-    def _process_report(self, report, duration, processed_extras):
+    def _process_report(self, report, duration, processed_extras, subtests=()):
         outcome = _process_outcome(report)
         try:
             # hook returns as list for some reason
@@ -296,7 +319,7 @@ class BaseReport:
         self._hydrate_data(data, cells)
         data["resultsTableRow"] = cells
 
-        processed_logs = _process_logs(report)
+        processed_logs = _process_logs(report, subtests)
         self._config.hook.pytest_html_results_table_html(
             report=report, data=processed_logs
         )
@@ -323,21 +346,24 @@ def _is_error(report):
     )
 
 
-def _process_logs(report):
+def _process_logs(report, subtests=()):
     log = []
-    if report.longreprtext:
-        log.append(escape(report.longreprtext) + "\n")
-    # Don't add captured output to reruns
-    if report.outcome != "rerun":
-        for section in report.sections:
-            header, content = map(escape, section)
-            log.append(f"{' ' + header + ' ':-^80}\n{content}")
+    for entry in (report, *subtests):
+        if entry is not report:
+            log.append(f"{escape(entry.head_line)}: {_process_outcome(entry)}")
+        if entry.longreprtext:
+            log.append(escape(entry.longreprtext) + "\n")
+        # Don't add captured output to reruns
+        if report.outcome != "rerun":
+            for section in entry.sections:
+                header, content = map(escape, section)
+                log.append(f"{' ' + header + ' ':-^80}\n{content}")
 
-            # weird formatting related to logs
-            if "log" in header:
-                log.append("")
-                if "call" in header:
+                # weird formatting related to logs
+                if "log" in header:
                     log.append("")
+                    if "call" in header:
+                        log.append("")
     if not log:
         log.append("No log output captured.")
     return log

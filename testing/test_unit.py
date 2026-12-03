@@ -1,9 +1,12 @@
+import base64
 import importlib.resources
+import json
 import sys
 from pathlib import Path
 
 import pytest
 from assertpy import assert_that
+from bs4 import BeautifulSoup
 
 pytest_plugins = ("pytester",)
 
@@ -82,6 +85,83 @@ def test_chdir(pytester):
     assert (
         f"Generated html report: {(pytester.path / report_path).as_uri()}"
     ) in page.outlines[-2]
+
+
+@pytest.mark.skipif(not hasattr(pytest, "SubtestReport"), reason="Requires pytest 9")
+@pytest.mark.parametrize("terminal", [True, False])
+def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal):
+    pytester.makeini("[pytest]\ngenerate_report_on_test = True")
+    test_file = pytester.makepyfile(
+        """
+        import pytest
+        from pytest_html import extras as html_extras
+
+        def test_mixed(subtests, extras):
+            with subtests.test("passing"):
+                print("successful subtest output")
+                extras.append(html_extras.text("attachment from successful subtest"))
+            extras.clear()
+            with subtests.test("first", sample=1):
+                assert False, "first failed assertion"
+            with subtests.test("second", sample=2):
+                assert False, "second failed assertion"
+
+        def test_skipped_subtest(subtests):
+            with subtests.test("skipping"):
+                pytest.skip("skip the subtest")
+
+        @pytest.fixture
+        def check_during_teardown(subtests):
+            yield
+            with subtests.test("during teardown"):
+                assert False, "teardown failed assertion"
+
+        def test_teardown_subtest(check_during_teardown):
+            pass
+
+        def test_plain():
+            pass
+        """
+    )
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    flags = [
+        "-p",
+        "pytest_html.plugin",
+        "-p",
+        "pytest_metadata.plugin",
+        "-p",
+        "pytest_html.fixtures",
+        "--self-contained-html",
+    ]
+    if not terminal:
+        flags += ["-p", "no:terminal"]
+    result = run(pytester, cmd_flags=flags)
+
+    assert result.ret == pytest.ExitCode.TESTS_FAILED
+    page = BeautifulSoup((pytester.path / "report.html").read_text(), "html.parser")
+    tests = json.loads(page.select_one("#data-container")["data-jsonblob"])["tests"]
+    (mixed,) = tests[f"{test_file.name}::test_mixed"]
+    assert mixed["result"] == "Failed"
+    assert "[first] (sample=1)" in mixed["log"]
+    assert "AssertionError: first failed assertion" in mixed["log"]
+    assert "[second] (sample=2)" in mixed["log"]
+    assert "AssertionError: second failed assertion" in mixed["log"]
+    assert "Captured stdout call" in mixed["log"]
+    assert "successful subtest output" in mixed["log"]
+    (attachment,) = mixed["extras"]
+    assert base64.b64decode(attachment["content"].split(",", 1)[1]) == (
+        b"attachment from successful subtest"
+    )
+    (skipped,) = tests[f"{test_file.name}::test_skipped_subtest"]
+    assert skipped["result"] == "Passed"
+    assert "skip the subtest" in skipped["log"]
+    call, teardown = tests[f"{test_file.name}::test_teardown_subtest"]
+    assert call["result"] == "Passed"
+    assert teardown["result"] == "Error"
+    assert teardown["testId"].endswith("::teardown")
+    assert "AssertionError: teardown failed assertion" in teardown["log"]
+    (plain,) = tests[f"{test_file.name}::test_plain"]
+    assert plain["result"] == "Passed"
 
 
 @pytest.fixture

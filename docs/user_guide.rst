@@ -240,6 +240,19 @@ adds a sortable time column, and removes the links column:
       report = outcome.get_result()
       report.description = str(item.function.__doc__)
 
+.. note::
+
+   pytest-html calls ``pytest_html_results_table_header`` once at session start,
+   before test collection. If pytest discovers a nested ``conftest.py`` during
+   collection, its row hook can add cells without the corresponding headers.
+   Define both hooks in the top-level ``conftest.py`` or load them together
+   in a plugin at startup. For example, with both hooks in an importable
+   module named ``report_columns.py``, run:
+
+   .. code-block:: bash
+
+      python -m pytest -p report_columns --html=report.html tests
+
 You can also remove results by implementing the
 :code:`pytest_html_results_table_row` hook and removing all cells. The
 following example removes all passed results from the report:

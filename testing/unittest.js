@@ -1,6 +1,6 @@
 const { expect } = require('chai')
 const sinon = require('sinon')
-const { doInitFilter, doFilter } = require('../src/pytest_html/scripts/filter.js')
+const { doInitFilter, doFilter, filterByTestId } = require('../src/pytest_html/scripts/filter.js')
 const { doInitSort, doSort } = require('../src/pytest_html/scripts/sort.js')
 const dataModule = require('../src/pytest_html/scripts/datamanager.js')
 const storageModule = require('../src/pytest_html/scripts/storage.js')
@@ -51,6 +51,20 @@ const mockWindow = (queryParam) => {
     originalWindow = global.window
     global.window = mock
 }
+
+describe('filterByTestId', () => {
+    const tests = [{ testId: 'test_a.py::test_add[1]' }, { testId: 'test_b.py::test_add[2]' }, {}]
+
+    it('matches literal, case-insensitive substrings within the visible results', () => {
+        expect(filterByTestId(tests, ' ADD[2] ')).to.eql([tests[1]])
+        expect(filterByTestId(tests.slice(1), 'test_a.py')).to.eql([])
+    })
+
+    it('preserves order and restores all rows when cleared', () => {
+        expect(filterByTestId(tests, 'test_add')).to.eql(tests.slice(0, 2))
+        expect(filterByTestId(tests, ' ')).to.eql(tests)
+    })
+})
 
 describe('Filter tests', () => {
     let getFilterMock

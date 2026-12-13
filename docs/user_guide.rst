@@ -288,6 +288,11 @@ Note that the query parameter takes precedence.
 Controlling Test Result Visibility
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+Use **Filter by test ID** to narrow the results by file name, test name, or
+parameter value. The search matches literal text regardless of case and works
+within the selected outcomes. Rows without a test ID in a customized report
+cannot match a search. Clear the search to see all selected outcomes again.
+
 By default, all tests are visible, regardless of their results. It is possible to control which tests are visible on
 page load by passing the :code:`visible` query parameter. To use this parameter, please pass a comma separated list
 of test results you wish to be visible. For example, passing :code:`?visible=passed,skipped` will show only those

@@ -26,7 +26,13 @@ const doFilter = (type, show) => {
     doSort(sortColumn, true)
 }
 
+const filterByTestId = (tests, query) => {
+    const term = query.trim().toLowerCase()
+    return term ? tests.filter(({ testId }) => testId?.toLowerCase().includes(term)) : tests
+}
+
 module.exports = {
+    filterByTestId,
     doFilter,
     doInitFilter,
 }

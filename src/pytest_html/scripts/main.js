@@ -1,7 +1,7 @@
 const { dom, find, findAll } = require('./dom.js')
 const { manager } = require('./datamanager.js')
 const { doSort } = require('./sort.js')
-const { doFilter } = require('./filter.js')
+const { doFilter, filterByTestId } = require('./filter.js')
 const {
     getVisible,
     getCollapsedIds,
@@ -103,6 +103,8 @@ const bindEvents = () => {
         redraw()
     }
 
+    document.getElementById('test-search').addEventListener('input', redraw)
+
     const header = document.getElementById('environment-header')
     header.addEventListener('click', () => {
         const table = document.getElementById('environment')
@@ -139,7 +141,8 @@ const bindEvents = () => {
 const redraw = () => {
     const { testSubset } = manager
 
-    renderContent(testSubset)
+    const query = document.getElementById('test-search').value
+    renderContent(filterByTestId(testSubset, query))
     renderDerived()
 }
 

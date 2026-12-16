@@ -2,14 +2,15 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import warnings
+from typing import Optional
 
 import pytest
 
-extras_stash_key = pytest.StashKey[list]()
+extras_stash_key = pytest.StashKey[tuple[list[dict[str, Optional[str]]], int]]()
 
 
 @pytest.fixture
-def extra(pytestconfig):
+def extra(extras):
     """DEPRECATED: Add details to the HTML reports.
 
     .. code-block:: python
@@ -25,13 +26,11 @@ def extra(pytestconfig):
         ", use 'extras' instead.",
         DeprecationWarning,
     )
-    pytestconfig.stash[extras_stash_key] = []
-    yield pytestconfig.stash[extras_stash_key]
-    del pytestconfig.stash[extras_stash_key][:]
+    return extras
 
 
 @pytest.fixture
-def extras(pytestconfig):
+def extras(request):
     """Add details to the HTML reports.
 
     .. code-block:: python
@@ -42,6 +41,6 @@ def extras(pytestconfig):
         def test_foo(extras):
             extras.append(pytest_html.extras.url("https://www.example.com/"))
     """
-    pytestconfig.stash[extras_stash_key] = []
-    yield pytestconfig.stash[extras_stash_key]
-    del pytestconfig.stash[extras_stash_key][:]
+    entries = []
+    request.node.stash[extras_stash_key] = entries, 0
+    return entries

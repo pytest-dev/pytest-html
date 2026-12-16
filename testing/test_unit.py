@@ -24,6 +24,34 @@ def file_content():
     )
 
 
+def test_extras_from_fixture_teardown(pytester):
+    pytester.makepyfile(
+        """
+        import pytest
+        import pytest_html
+
+        @pytest.fixture
+        def capture(extras):
+            extras.append(pytest_html.extras.text("before"))
+            yield
+            extras.append(pytest_html.extras.text("after"))
+
+        def test_with_extras(capture):
+            pass
+
+        def test_without_extras():
+            pass
+        """
+    )
+    result = run(pytester)
+    result.assert_outcomes(passed=2)
+    assets = pytester.path.joinpath("assets").glob("*.txt")
+    assert sorted(path.read_text(encoding="utf-8") for path in assets) == [
+        "after",
+        "before",
+    ]
+
+
 def test_duration_format_deprecation_warning(pytester):
     pytester.makeconftest(
         """

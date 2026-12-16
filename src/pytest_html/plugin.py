@@ -135,6 +135,14 @@ def pytest_runtest_makereport(item, call):
                 ", use 'report.extras' instead.",
                 DeprecationWarning,
             )
-        fixture_extras = item.config.stash.get(extras_stash_key, [])
+        fixture_extras, _ = item.stash.get(extras_stash_key, ([], 0))
+        if fixture_extras:
+            item.stash[extras_stash_key] = fixture_extras, len(fixture_extras)
         plugin_extras = getattr(report, "extras", [])
         report.extras = fixture_extras + plugin_extras + deprecated_extra
+    elif report.when == "teardown" and extras_stash_key in item.stash:
+        fixture_extras, reported = item.stash[extras_stash_key]
+        del item.stash[extras_stash_key]
+        new_extras = fixture_extras[reported:]
+        if new_extras:
+            report.extras = new_extras + getattr(report, "extras", [])

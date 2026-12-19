@@ -279,8 +279,10 @@ class BaseReport:
             for each, subtests in reports:
                 # Passed teardown has no row. Show its subtests on the final
                 # call, or on setup if the test never reached the call.
-                if teardown_subtests and each.outcome != "rerun" and (
-                    when == "call" or (when == "setup" and not each.passed)
+                if (
+                    teardown_subtests
+                    and each.outcome != "rerun"
+                    and (when == "call" or (when == "setup" and not each.passed))
                 ):
                     subtests = (*subtests, *_teardown_subtests(each, teardown_subtests))
                 dur = test_duration if when == "call" else each.duration

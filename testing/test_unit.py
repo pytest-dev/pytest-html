@@ -139,6 +139,11 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
         def test_no_call(skip_setup):
             pass
 
+        @pytest.mark.xfail(raises=ValueError, reason="known issue", strict=False)
+        def test_unexpected(subtests):
+            with subtests.test(msg="wrong total"):
+                assert 2 + 2 == 5, "unexpected arithmetic failure"
+
         def test_plain():
             pass
         """
@@ -189,6 +194,9 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
     for row in (cleanup, no_call):
         assert row["log"].count("successful cleanup") == 1
         assert row["log"].count("skip cleanup") == 1
+    (unexpected,) = tests[f"{test_file.name}::test_unexpected"]
+    assert unexpected["result"] == "Failed"
+    assert "unexpected arithmetic failure" in unexpected["log"]
     (plain,) = tests[f"{test_file.name}::test_plain"]
     assert plain["result"] == "Passed"
 

@@ -234,7 +234,7 @@ class BaseReport:
         if report.when != "setup" or not report.passed:
             subtests = self._subtests.pop(test_key, ())
             # Pytest may only change the parent outcome in the terminal reporter.
-            if report.outcome in ("passed", "skipped") and any(
+            if report.outcome in ("passed", "skipped", "failed") and any(
                 subtest.failed for subtest in subtests
             ):
                 report = copy(report)

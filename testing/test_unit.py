@@ -119,6 +119,26 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
         def test_teardown_subtest(check_during_teardown):
             pass
 
+        @pytest.fixture
+        def cleanup(subtests):
+            yield
+            with subtests.test("cleanup output"):
+                print("successful cleanup")
+            with subtests.test("cleanup skipped"):
+                pytest.skip("skip cleanup")
+
+        def test_cleanup(cleanup, subtests):
+            print("parent output")
+            with subtests.test("body"):
+                print("body output")
+
+        @pytest.fixture
+        def skip_setup(cleanup):
+            pytest.skip("skip setup")
+
+        def test_no_call(skip_setup):
+            pass
+
         def test_plain():
             pass
         """
@@ -160,6 +180,15 @@ def test_subtests_are_reported_in_the_parent_row(pytester, monkeypatch, terminal
     assert teardown["result"] == "Error"
     assert teardown["testId"].endswith("::teardown")
     assert "AssertionError: teardown failed assertion" in teardown["log"]
+    (cleanup,) = tests[f"{test_file.name}::test_cleanup"]
+    assert cleanup["result"] == "Passed"
+    assert "body output" in cleanup["log"]
+    assert cleanup["log"].count("parent output") == 1
+    (no_call,) = tests[f"{test_file.name}::test_no_call"]
+    assert no_call["result"] == "Skipped"
+    for row in (cleanup, no_call):
+        assert row["log"].count("successful cleanup") == 1
+        assert row["log"].count("skip cleanup") == 1
     (plain,) = tests[f"{test_file.name}::test_plain"]
     assert plain["result"] == "Passed"
 

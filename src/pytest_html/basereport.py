@@ -266,6 +266,7 @@ class BaseReport:
                 first, _ = reports[0]
                 test_duration += first.duration
 
+        teardown_subtests = subtests if report.passed else ()
         processed_extras = []
         for (when, _), reports in report_group.items():
             for each, subtests in reports:
@@ -276,6 +277,12 @@ class BaseReport:
 
         for (when, _), reports in report_group.items():
             for each, subtests in reports:
+                # Passed teardown has no row. Show its subtests on the final
+                # call, or on setup if the test never reached the call.
+                if teardown_subtests and each.outcome != "rerun" and (
+                    when == "call" or (when == "setup" and not each.passed)
+                ):
+                    subtests = (*subtests, *_teardown_subtests(each, teardown_subtests))
                 dur = test_duration if when == "call" else each.duration
                 self._process_report(each, dur, processed_extras, subtests)
 
@@ -344,6 +351,16 @@ def _is_error(report):
     return (
         report.when in ["setup", "teardown", "collect"] and report.outcome == "failed"
     )
+
+
+def _teardown_subtests(parent, subtests):
+    # Pytest prefixes cleanup captures with sections already shown on the parent.
+    count = len(parent.sections)
+    for subtest in subtests:
+        if count and subtest.sections[:count] == parent.sections:
+            subtest = copy(subtest)
+            subtest.sections = subtest.sections[count:]
+        yield subtest
 
 
 def _process_logs(report, subtests=()):

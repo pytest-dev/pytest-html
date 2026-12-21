@@ -118,7 +118,7 @@ def pytest_configure(config):
 
 
 def pytest_unconfigure(config):
-    html = config.pluginmanager.getplugin("html")
+    html = config.pluginmanager.get_plugin("html")
     if html:
         config.pluginmanager.unregister(html)
 

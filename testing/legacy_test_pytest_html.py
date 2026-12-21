@@ -172,7 +172,7 @@ class TestHTML:
 
             @pytest.hookimpl(hookwrapper=True)
             def pytest_runtest_makereport(item, call):
-                pytest_html = item.config.pluginmanager.getplugin("html")
+                pytest_html = item.config.pluginmanager.get_plugin("html")
                 outcome = yield
                 report = outcome.get_result()
 

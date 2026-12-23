@@ -277,4 +277,66 @@ describe('Storage tests', () => {
             })
         })
     })
+
+    describe('non-ASCII URLs', () => {
+        let originalWindow
+
+        beforeEach(() => {
+            originalWindow = global.window
+        })
+
+        afterEach(() => {
+            global.window = originalWindow
+        })
+
+        const nonAsciiPaths = [
+            'file:///C:/%E4%B8%AD%E6%96%87/report.html',
+            'file:///C:/Stahov%C3%A1n%C3%AD/report.html',
+            'file:///tmp/dir%2520name/report.html',
+        ]
+
+        nonAsciiPaths.forEach((href) => {
+            it(`preserves pathname in setSort for ${href}`, () => {
+                const pushState = sinon.stub()
+                global.window = {
+                    location: { href },
+                    history: { pushState },
+                }
+
+                storageModule.setSort('result')
+                expect(pushState.callCount).to.eql(1)
+                const pushedUrl = new URL(pushState.firstCall.args[2])
+                expect(pushedUrl.pathname).to.eql(new URL(href).pathname)
+                expect(pushedUrl.searchParams.get('sort')).to.eql('result')
+            })
+
+            it(`preserves pathname in hideCategory for ${href}`, () => {
+                const pushState = sinon.stub()
+                global.window = {
+                    location: { href },
+                    history: { pushState },
+                }
+
+                storageModule.hideCategory('passed')
+                expect(pushState.callCount).to.eql(1)
+                const pushedUrl = new URL(pushState.firstCall.args[2])
+                expect(pushedUrl.pathname).to.eql(new URL(href).pathname)
+                expect(pushedUrl.searchParams.get('visible').split(',')).to.not.include('passed')
+            })
+
+            it(`preserves pathname in showCategory for ${href}`, () => {
+                const pushState = sinon.stub()
+                global.window = {
+                    location: { href: `${href}?visible=failed` },
+                    history: { pushState },
+                }
+
+                storageModule.showCategory('passed')
+                expect(pushState.callCount).to.eql(1)
+                const pushedUrl = new URL(pushState.firstCall.args[2])
+                expect(pushedUrl.pathname).to.eql(new URL(href).pathname)
+                expect(pushedUrl.searchParams.get('visible').split(',')).to.have.members(['passed', 'failed'])
+            })
+        })
+    })
 })

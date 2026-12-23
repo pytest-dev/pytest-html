@@ -8,6 +8,9 @@ const possibleFilters = [
     'rerun',
 ]
 
+// The URL has to stay encoded: browsers reject a pushState to a different path.
+const pushUrl = (url) => window.history.pushState({}, null, url.href)
+
 const getVisible = () => {
     const url = new URL(window.location.href)
     const settings = new URLSearchParams(url.search).get('visible')
@@ -30,7 +33,7 @@ const hideCategory = (categoryToHide) => {
     const settings = [...new Set(currentVisible)].filter((f) => f !== categoryToHide).join(',')
 
     url.searchParams.set('visible', settings)
-    window.history.pushState({}, null, unescape(url.href))
+    pushUrl(url)
 }
 
 const showCategory = (categoryToShow) => {
@@ -44,7 +47,7 @@ const showCategory = (categoryToShow) => {
     const noFilter = possibleFilters.length === settings.length || !settings.length
 
     noFilter ? url.searchParams.delete('visible') : url.searchParams.set('visible', settings.join(','))
-    window.history.pushState({}, null, unescape(url.href))
+    pushUrl(url)
 }
 
 const getSort = (initialSort) => {
@@ -59,7 +62,7 @@ const getSort = (initialSort) => {
 const setSort = (type) => {
     const url = new URL(window.location.href)
     url.searchParams.set('sort', type)
-    window.history.pushState({}, null, unescape(url.href))
+    pushUrl(url)
 }
 
 const getCollapsedCategory = (renderCollapsed) => {

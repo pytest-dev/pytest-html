@@ -277,4 +277,47 @@ describe('Storage tests', () => {
             })
         })
     })
+
+    describe('updating the URL', () => {
+        let originalWindow
+
+        beforeEach(() => originalWindow = global.window)
+        afterEach(() => global.window = originalWindow)
+
+        // Like a browser does for file: URLs, refuse to change anything but the query and the fragment.
+        const openReport = (href) => {
+            const location = { href }
+            const pushState = (_state, _title, target) => {
+                const url = new URL(target, location.href)
+                if (url.pathname !== new URL(location.href).pathname) {
+                    throw new Error(`SecurityError: ${target}`)
+                }
+                location.href = url.href
+            }
+            global.window = { location, history: { pushState } }
+        }
+
+        const reports = [
+            'file:///tmp/report.html',
+            'file:///tmp/Stahov%C3%A1n%C3%AD/report.html',
+            'file:///tmp/%E4%B8%AD%E6%96%87/report.html',
+            'file:///tmp/100%25/a%20%23b/report.html',
+        ]
+        reports.forEach((href) => {
+            it(`remembers the filter and the sorting in ${href}`, () => {
+                openReport(href)
+
+                storageModule.hideCategory('passed')
+                storageModule.hideCategory('skipped')
+                storageModule.setSort('duration')
+                expect(storageModule.getVisible()).to.eql(['failed', 'error', 'xfailed', 'xpassed', 'rerun'])
+                expect(storageModule.getSort()).to.eql('duration')
+
+                storageModule.showCategory('passed')
+                storageModule.showCategory('skipped')
+                expect(storageModule.getVisible()).to.eql(storageModule.possibleFilters)
+                expect(window.location.href).to.eql(`${href}?sort=duration`)
+            })
+        })
+    })
 })

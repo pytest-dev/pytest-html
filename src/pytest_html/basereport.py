@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import datetime
 import json
-import math
 import os
 import re
 import time
@@ -308,11 +307,8 @@ def _format_duration(duration):
     if duration < 1:
         return f"{round(duration * 1000)} ms"
 
-    hours = math.floor(duration / 3600)
-    remaining_seconds = duration % 3600
-    minutes = math.floor(remaining_seconds / 60)
-    remaining_seconds = remaining_seconds % 60
-    seconds = round(remaining_seconds)
+    hours, remainder = divmod(round(duration), 3600)
+    minutes, seconds = divmod(remainder, 60)
 
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 

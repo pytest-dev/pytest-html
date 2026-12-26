@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 from assertpy import assert_that
 
+from pytest_html.basereport import _format_duration
+
 pytest_plugins = ("pytester",)
 
 
@@ -22,6 +24,14 @@ def file_content():
         .decode("utf-8")
         .strip()
     )
+
+
+@pytest.mark.parametrize(
+    "duration, expected",
+    [(59.9, "00:01:00"), (3599.7, "01:00:00"), (86399.8, "24:00:00")],
+)
+def test_duration_rounding_carries_seconds(duration, expected):
+    assert _format_duration(duration) == expected
 
 
 def test_duration_format_deprecation_warning(pytester):

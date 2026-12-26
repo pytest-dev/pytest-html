@@ -84,9 +84,34 @@ def test_chdir(pytester):
     ) in page.outlines[-2]
 
 
+def test_utf8_report_and_text_extra(pytester):
+    pytester.makeconftest(
+        """
+        def pytest_html_report_title(report):
+            report.title = "Résultats 東京"
+        """
+    )
+    pytester.makepyfile(
+        """
+        import pytest_html
+
+        def test_extra(extras):
+            extras.append(pytest_html.extras.text("Température 23 °C ☀"))
+        """
+    )
+    result = run(pytester)
+    result.assert_outcomes(passed=1)
+
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    assert_that(html).contains("Résultats 東京")
+    (attachment,) = (pytester.path / "assets").glob("*.txt")
+    assert attachment.read_text(encoding="utf-8") == "Température 23 °C ☀"
+
+
 @pytest.fixture
 def css_file_path(pytester):
     css_one = """
+        /* Résultats 東京 */
         h1 {
           color: red;
         }
@@ -99,8 +124,7 @@ def css_file_path(pytester):
     css_dir = pytester.path / "extra_css"
     css_dir.mkdir()
     file_path = css_dir / "one.css"
-    with open(file_path, "w") as f:
-        f.write(css_one)
+    file_path.write_text(css_one, encoding="utf-8")
 
     pytester.makefile(".css", two=css_two)
     pytester.makepyfile("def test_pass(): pass")
@@ -123,10 +147,10 @@ def test_custom_css(pytester, css_file_path, expandvar):
     result.assert_outcomes(passed=1)
 
     path = pytester.path.joinpath("assets", "style.css")
-
-    with open(str(path)) as f:
-        css = f.read()
-        assert_that(css).contains("* " + str(css_file_path)).contains("* two.css")
+    css = path.read_text(encoding="utf-8")
+    assert_that(css).contains(
+        "* " + str(css_file_path), "* two.css", "/* Résultats 東京 */"
+    )
 
 
 def test_custom_css_selfcontained(pytester, css_file_path, expandvar):
@@ -143,6 +167,7 @@ def test_custom_css_selfcontained(pytester, css_file_path, expandvar):
     )
     result.assert_outcomes(passed=1)
 
-    with open(pytester.path / "report.html") as f:
-        html = f.read()
-        assert_that(html).contains("* " + str(css_file_path)).contains("* two.css")
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    assert_that(html).contains(
+        "* " + str(css_file_path), "* two.css", "/* Résultats 東京 */"
+    )

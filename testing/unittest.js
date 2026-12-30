@@ -209,6 +209,26 @@ describe('Sort tests', () => {
 })
 
 describe('Storage tests', () => {
+    describe('updating visible filters', () => {
+        const previousWindow = global.window
+
+        afterEach(() => global.window = previousWindow)
+
+        it('hides a category even if the URL uses different casing', () => {
+            mockWindow('visible=FAILED,passed')
+            storageModule.hideCategory('failed')
+            const url = new URL(window.history.pushState.firstCall.args[2])
+            expect(url.searchParams.get('visible')).to.equal('passed')
+        })
+
+        it('ignores unknown categories when deciding whether all filters are visible', () => {
+            mockWindow('visible=passed,skipped,failed,error,xfailed,unknown')
+            storageModule.showCategory('xpassed')
+            const url = new URL(window.history.pushState.firstCall.args[2])
+            expect(url.searchParams.get('visible')).to.equal('xpassed,passed,skipped,failed,error,xfailed')
+        })
+    })
+
     describe('getCollapsedCategory', () => {
         let originalWindow
 

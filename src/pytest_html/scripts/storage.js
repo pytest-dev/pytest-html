@@ -25,9 +25,7 @@ const getVisible = () => {
 
 const hideCategory = (categoryToHide) => {
     const url = new URL(window.location.href)
-    const visibleParams = new URLSearchParams(url.search).get('visible')
-    const currentVisible = visibleParams ? visibleParams.split(',') : [...possibleFilters]
-    const settings = [...new Set(currentVisible)].filter((f) => f !== categoryToHide).join(',')
+    const settings = getVisible().filter((f) => f !== categoryToHide).join(',')
 
     url.searchParams.set('visible', settings)
     window.history.pushState({}, null, unescape(url.href))
@@ -38,9 +36,7 @@ const showCategory = (categoryToShow) => {
         return
     }
     const url = new URL(window.location.href)
-    const currentVisible = new URLSearchParams(url.search).get('visible')?.split(',').filter(Boolean) ||
-        [...possibleFilters]
-    const settings = [...new Set([categoryToShow, ...currentVisible])]
+    const settings = [...new Set([categoryToShow, ...getVisible()])]
     const noFilter = possibleFilters.length === settings.length || !settings.length
 
     noFilter ? url.searchParams.delete('visible') : url.searchParams.set('visible', settings.join(','))

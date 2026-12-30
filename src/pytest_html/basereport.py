@@ -31,6 +31,7 @@ class BaseReport:
             config.getini("max_asset_filename_length")
         )
 
+        self._collected_nodeids = None
         self._reports = defaultdict(dict)
         self._report = report_data
         self._report.title = self._report_path.name
@@ -60,6 +61,7 @@ class BaseReport:
             version=__version__,
             styles=self.css,
             run_count=self._run_count(),
+            collected_nodeids=self._collected_nodeids,
             running_state=self._report.running_state,
             self_contained=self_contained,
             outcomes=self._report.outcomes,
@@ -206,6 +208,8 @@ class BaseReport:
     @pytest.hookimpl(trylast=True)
     def pytest_collection_finish(self, session):
         self._report.collected_items = len(session.items)
+        if session.config.option.collectonly:
+            self._collected_nodeids = [item.nodeid for item in session.items]
 
     @pytest.hookimpl(trylast=True)
     def pytest_runtest_logreport(self, report):

@@ -146,3 +146,58 @@ def test_custom_css_selfcontained(pytester, css_file_path, expandvar):
     with open(pytester.path / "report.html") as f:
         html = f.read()
         assert_that(html).contains("* " + str(css_file_path)).contains("* two.css")
+
+
+@pytest.mark.parametrize(
+    "flags", [["--co"], ["--collect-only", "--self-contained-html"]]
+)
+def test_collect_only_lists_selected_items(pytester, flags):
+    pytester.makepyfile(
+        test_sample="""
+        import pytest
+
+        @pytest.mark.parametrize("value", [1, 2], ids=["<one>", "two"])
+        def test_selected(value):
+            assert False
+
+        def test_other():
+            assert False
+        """
+    )
+    result = run(pytester, cmd_flags=[*flags, "-k", "selected"])
+    assert result.ret == pytest.ExitCode.OK
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    assert "Collected tests (2)" in html
+    assert "Collection only. No tests were run." in html
+    assert "test_sample.py::test_selected[&lt;one&gt;]" in html
+    assert "test_sample.py::test_selected[two]" in html
+    assert "test_other" not in html
+
+
+def test_normal_run_omits_collection_list(pytester):
+    pytester.makepyfile("def test_pass(): pass")
+    run(pytester).assert_outcomes(passed=1)
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    assert "Collected tests (" not in html
+    assert 'class="run-count"' in html
+
+
+def test_collect_only_no_selected_items(pytester):
+    pytester.makepyfile("def test_example(): pass")
+    result = run(pytester, cmd_flags=["--co", "-k", "missing"])
+    assert result.ret == pytest.ExitCode.NO_TESTS_COLLECTED
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    assert "Collected tests (0)" in html
+
+
+def test_collect_only_preserves_collection_errors(pytester):
+    pytester.makepyfile(
+        test_good="def test_example(): pass",
+        test_bad="raise ValueError('broken collection')",
+    )
+    result = run(pytester, cmd_flags=["--collect-only"])
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    assert "Collected tests (1)" in html
+    assert "test_good.py::test_example" in html
+    assert "broken collection" in html

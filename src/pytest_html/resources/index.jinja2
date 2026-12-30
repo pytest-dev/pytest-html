@@ -29,7 +29,11 @@
     <template id="template_results-table__body--empty">
       <tbody class="results-table-row">
         <tr id="not-found-message">
+          {% if collected_nodeids is not none and not outcomes["error"]["value"] %}
+          <td colspan="{{ table_head|length }}">Collection only. No tests were run.</td>
+          {% else %}
           <td colspan="{{ table_head|length }}">No results found. Check the filters.</td>
+          {% endif %}
         </tr>
       </tbody>
     </template>
@@ -71,7 +75,18 @@
           {{ p|safe }}
           {%- endfor %}
         </div>
+        {% if collected_nodeids is not none %}
+        <details open>
+          <summary>Collected tests ({{ collected_nodeids|length }})</summary>
+          <ul>
+            {% for nodeid in collected_nodeids %}
+            <li>{{ nodeid }}</li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% else %}
         <p class="run-count">{{ run_count }}</p>
+        {% endif %}
         <p class="filter">(Un)check the boxes to filter the results.</p>
         <div class="summary__reload">
           <div class="summary__reload__button {{ 'hidden' if running_state == 'finished' }}" onclick="location.reload()">

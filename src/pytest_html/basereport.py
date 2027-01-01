@@ -204,6 +204,37 @@ class BaseReport:
             self._process_report(report, 0, [])
 
     @pytest.hookimpl(trylast=True)
+    def pytest_internalerror(self, excrepr):
+        report = pytest.CollectReport(
+            nodeid="internal error",
+            outcome="failed",
+            longrepr=str(excrepr),
+            result=None,
+        )
+        outcome = _process_outcome(report)
+        data = {
+            "extras": [],
+            "result": outcome,
+            "testId": report.nodeid,
+            "duration": _format_duration(0),
+        }
+
+        # The results table row hooks are not called, as they expect the report
+        # of a test and may be what raised the error. The cells are based on the
+        # header instead, to line up with any columns added or removed by hooks.
+        cells = []
+        for header in self._report.table_header:
+            match = re.search(r'data-column-type="(\w+)"', header)
+            column = match.group(1) if match else None
+            if column in ("result", "testId", "duration"):
+                cells.append(f'<td class="col-{column}">{data[column]}</td>')
+            else:
+                cells.append("<td></td>")
+        data["resultsTableRow"] = cells
+
+        self._report.add_test(data, report, outcome, _process_logs(report))
+
+    @pytest.hookimpl(trylast=True)
     def pytest_collection_finish(self, session):
         self._report.collected_items = len(session.items)
 

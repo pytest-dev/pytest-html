@@ -1,9 +1,11 @@
 import importlib.resources
+import json
 import sys
 from pathlib import Path
 
 import pytest
 from assertpy import assert_that
+from bs4 import BeautifulSoup
 
 pytest_plugins = ("pytester",)
 
@@ -146,3 +148,64 @@ def test_custom_css_selfcontained(pytester, css_file_path, expandvar):
     with open(pytester.path / "report.html") as f:
         html = f.read()
         assert_that(html).contains("* " + str(css_file_path)).contains("* two.css")
+
+
+@pytest.fixture
+def internal_error(pytester):
+    pytester.makeconftest(
+        """
+        def pytest_runtest_makereport(item, call):
+            if call.when == "call" and item.name == "test_boom":
+                raise RuntimeError("<BOOM>")
+    """
+    )
+    pytester.makepyfile(
+        """
+        def test_pass(): pass
+        def test_boom(): pass
+    """
+    )
+
+
+def assert_internal_error(pytester):
+    html = (pytester.path / "report.html").read_text(encoding="utf-8")
+    page = BeautifulSoup(html, "html.parser")
+    assert_that(page.select_one("span.error").string).contains("1 Errors")
+
+    container = page.select_one("#data-container")
+    tests = json.loads(container["data-jsonblob"])["tests"]
+    (error,) = tests["internal error"]
+    assert_that(error["result"]).is_equal_to("Error")
+    assert_that(error["log"]).contains("RuntimeError: &lt;BOOM&gt;")
+    return error
+
+
+@pytest.mark.parametrize("cmd_flags", [[], ["--self-contained-html"], ["-n1"]])
+def test_internal_error(pytester, internal_error, cmd_flags):
+    run(pytester, cmd_flags=cmd_flags)
+    assert_internal_error(pytester)
+
+
+def test_internal_error_with_modified_results_table(pytester, internal_error):
+    pytester.makepyfile(
+        modify_table="""
+        def pytest_html_results_table_header(cells):
+            cells.insert(1, "<th>Description</th>")
+            cells.pop()
+
+        def pytest_html_results_table_row(report, cells):
+            raise ValueError("broken hook")
+    """
+    )
+    pytester.syspathinsert()
+    run(pytester, cmd_flags=["-p", "modify_table", "-k", "test_boom"])
+
+    error = assert_internal_error(pytester)
+    assert_that(error["resultsTableRow"]).is_equal_to(
+        [
+            '<td class="col-result">Error</td>',
+            "<td></td>",
+            '<td class="col-testId">internal error</td>',
+            '<td class="col-duration">0 ms</td>',
+        ]
+    )
